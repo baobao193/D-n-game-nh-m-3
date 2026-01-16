@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Lane Switch ULTIMATE+</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;overflow:hidden;font-family:Arial;background:linear-gradient(#b3ffab,#12fff7)}
+canvas{display:block}
+.box{
+ position:fixed;background:#ffffffcc;padding:8px 14px;
+ border-radius:14px;font-weight:bold;
+ backdrop-filter:blur(6px);font-size:13px
+}
+#ui{top:8px;left:50%;transform:translateX(-50%)}
+#menuBtn{top:8px;left:8px}
+#rankBtn{top:8px;right:8px}
+#nameBox{top:48px;left:50%;transform:translateX(-50%)}
+#replayBtn{bottom:30px;left:50%;transform:translateX(-50%);display:none}
+.panel{
+ position:fixed;top:48px;background:#ffffffdd;
+ border-radius:16px;padding:10px;display:none;font-size:12px
+}
+#menuPanel{left:8px}
+#rankPanel{right:8px;width:260px}
+button{
+ padding:6px 10px;border:none;border-radius:12px;
+ background:#222;color:#fff;font-weight:bold;font-size:12px;margin:2px
+}
+input{
+ border:none;border-radius:10px;padding:4px 8px
+}
+</style>
+</head>
+<body>
+
+<div id="ui" class="box">
+Score <span id="score">0</span> |
+Speed <span id="spd">0</span> |
+❤️ <span id="reviveUI">0</span> |
+<span id="mode">NORMAL</span>
+</div>
+
+<div id="menuBtn" class="box" onclick="toggle('menuPanel')">☰ MENU</div>
+<div id="rankBtn" class="box" onclick="toggle('rankPanel')">🏆 RANK</div>
+
+<div id="nameBox" class="box">
+Tên: <input id="nameInput" placeholder="Nhập 1 lần">
+</div>
+
+<div id="replayBtn" class="box" onclick="replay()">🔄 CHƠI LẠI</div>
+
+<div id="menuPanel" class="panel">
+<button onclick="setMode('NORMAL')">NORMAL</button>
+<button onclick="setMode('HARD')">HARD</button>
+<button onclick="setMode('SUPER')">SUPER</button>
+<button onclick="setMode('MONSTER')">MONSTER</button>
+<button onclick="setMode('EVOLUTION')">EVOLUTION</button>
+<button onclick="setMode('INSANE')">INSANE</button>
+<button onclick="setMode('NIGHT')">NIGHT</button>
+<button onclick="setMode('STORM')">STORM</button>
+<hr>
+<button onclick="resetModeRank()">🔄 RESET MODE</button>
+</div>
+
+<div id="rankPanel" class="panel">
+<div id="rankList"></div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const c=document.getElementById("game"),x=c.getContext("2d");
+c.width=innerWidth;c.height=innerHeight;
+const lanes=[c.width/2-80,c.width/2+80];
+
+let lane=0,score=0,speed=4,spawn=0;
+let obs=[],mode="NORMAL",gameOver=false;
+let phase=0,wind=0;
+let revive=0;
+
+/* ===== NAME ===== */
+let playerName=localStorage.getItem("playerName")||"";
+const nameInput=document.getElementById("nameInput");
+if(playerName){nameInput.value=playerName;nameInput.disabled=true}
+nameInput.onchange=()=>{
+ if(!playerName&&nameInput.value.trim()){
+  playerName=nameInput.value.trim();
+  localStorage.setItem("playerName",playerName);
+  nameInput.disabled=true;
+ }
+};
+
+/* ===== UI ===== */
+function toggle(id){
+ let p=document.getElementById(id);
+ p.style.display=p.style.display==="block"?"none":"block";
+}
+
+/* ===== REVIVE THEO MODE ===== */
+function reviveByMode(){
+ if(mode==="NORMAL")return 2;
+ if(mode==="HARD")return 3;
+ if(mode==="SUPER")return 4;
+ if(mode==="MONSTER")return 5;
+ return 6;
+}
+
+/* ===== MODE ===== */
+function setMode(m){
+ mode=m;phase=0;wind=0;
+ document.getElementById("mode").innerText=m;
+ init();
+ showRank();
+}
+
+function init(){
+ score=0;speed=4;spawn=0;obs=[];
+ revive=reviveByMode();
+ gameOver=false;
+ document.getElementById("replayBtn").style.display="none";
+}
+
+/* ===== GAME ===== */
+function spawnObs(){
+ obs.push({lane:Math.random()>0.5?0:1,y:-120,h:60+Math.random()*100});
+}
+
+function update(){
+ if(gameOver)return;
+ spawn++;
+
+ let rate=80;
+
+ if(mode==="NORMAL")speed+=0.0025;
+ if(mode==="HARD")speed+=0.0015;
+ if(mode==="SUPER")speed+=0.003;
+ if(mode==="MONSTER"){speed+=0.002;rate=45;}
+ if(mode==="INSANE"){speed+=0.0008;rate=25;}
+
+ if(mode==="EVOLUTION"){
+  if(score%1000===0)phase++;
+  if(phase%5===3)rate=40;
+  if(phase%5===4)speed+=0.004;
+ }
+
+ if(mode==="STORM"){
+  if(Math.random()<0.02)wind=Math.random()>0.5?1:-1;
+  if(wind&&Math.random()<0.03)lane=lane?0:1;
+ }
+
+ if(spawn>rate){spawnObs();spawn=0}
+
+ obs.forEach(o=>o.y+=speed);
+ obs=obs.filter(o=>o.y<c.height+100);
+
+ obs.forEach(o=>{
+  if(o.lane===lane&&o.y+o.h>c.height-120&&o.y<c.height-80){
+   if(revive>0){
+    revive--;
+    obs=[];
+   }else{
+    gameOver=true;
+    document.getElementById("replayBtn").style.display="block";
+    saveRank();
+   }
+  }
+ });
+
+ score++;
+ document.getElementById("score").innerText=score;
+ document.getElementById("spd").innerText=speed.toFixed(1);
+ document.getElementById("reviveUI").innerText=revive;
+}
+
+function draw(){
+ x.clearRect(0,0,c.width,c.height);
+ lanes.forEach(l=>{
+  x.fillStyle="#fff5";
+  x.fillRect(l-30,0,60,c.height);
+ });
+
+ x.fillStyle="#ff5252";
+ x.beginPath();
+ x.arc(lanes[lane],c.height-100,22,0,Math.PI*2);
+ x.fill();
+
+ obs.forEach(o=>{
+  x.fillStyle="#333";
+  x.fillRect(lanes[o.lane]-22,o.y,44,o.h);
+ });
+
+ if(mode==="NIGHT"||(mode==="EVOLUTION"&&phase%5===2)){
+  x.fillStyle="rgba(0,0,0,0.7)";
+  x.fillRect(0,0,c.width,c.height);
+  x.clearRect(lanes[lane]-90,c.height-240,180,280);
+ }
+}
+
+/* ===== RANK ===== */
+function rankKey(){return "rank_"+mode}
+function rankItem(s){
+ if(s>30000)return"🔥";
+ if(s>20000)return"💎";
+ if(s>10000)return"👑";
+ if(s>5000)return"⚔️";
+ return"🛡️";
+}
+
+function saveRank(){
+ if(!playerName)return;
+ let list=JSON.parse(localStorage.getItem(rankKey()))||[];
+ list.push({name:playerName,score,speed:speed.toFixed(1),item:rankItem(score)});
+ list.sort((a,b)=>b.score-a.score);
+ localStorage.setItem(rankKey(),JSON.stringify(list.slice(0,10)));
+ showRank();
+}
+
+function showRank(){
+ let list=JSON.parse(localStorage.getItem(rankKey()))||[];
+ let html="<b>"+mode+" LEADERBOARD</b><br>";
+ if(!list.length)html+="Chưa có dữ liệu";
+ else list.forEach((r,i)=>{
+  html+=`${i+1}. ${r.name} ${r.item}<br>Score:${r.score} ⚡${r.speed}<br><br>`;
+ });
+ document.getElementById("rankList").innerHTML=html;
+}
+
+function resetModeRank(){
+ if(confirm("Reset rank "+mode+" ?")){
+  localStorage.removeItem(rankKey());
+  showRank();
+ }
+}
+
+/* ===== REPLAY ===== */
+function replay(){
+ init();
+}
+
+/* ===== INPUT ===== */
+c.onclick=()=>{if(!gameOver)lane=lane?0:1};
+
+/* ===== LOOP ===== */
+showRank();
+(function loop(){update();draw();requestAnimationFrame(loop)})();
+</script>
+</body>
+</html>
